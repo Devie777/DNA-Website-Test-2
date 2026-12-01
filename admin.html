@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>DNA Bespoke Admin</title>
+<style>
+:root{--g:#9c8563;--i:#141311}*{box-sizing:border-box}body{font:15px/1.5 system-ui,sans-serif;margin:0;background:#f4f0ea;color:#1b1b1b}
+header{background:var(--i);color:#efe6dd;padding:1rem 1.2rem;display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+main{max-width:980px;margin:auto;padding:1rem}h2{margin:2rem 0 .6rem}.card{background:#fff;border:1px solid #ddd3c6;padding:1rem;margin:.8rem 0}
+input,select,textarea{width:100%;padding:.55rem;border:1px solid #cfc4b5;font:inherit;margin:.2rem 0 .7rem;background:#fff}label{font-size:.8rem;font-weight:600;color:#6b5d47}
+button{background:var(--g);color:#fff;border:0;padding:.6rem 1rem;font:inherit;cursor:pointer}button.s{background:#ddd3c6;color:#1b1b1b;padding:.3rem .6rem}button.d{background:#b5473a;color:#fff}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:0 1rem}.imgs{display:flex;flex-wrap:wrap;gap:.6rem;margin:.6rem 0}.im{width:110px;font-size:.7rem;text-align:center}.im img{width:110px;height:80px;object-fit:cover;display:block}
+.help{background:#fff8e6;border:1px solid #ecd9a3;padding:.8rem;margin:1rem 0;font-size:.9rem}@media(max-width:600px){.row{grid-template-columns:1fr}}
+</style></head><body>
+<header><b>DNA Bespoke Admin</b><button id="dl">Download update package (.zip)</button></header>
+<main>
+<div class="help"><b>How it works:</b> make your changes below, click <b>Download update package</b>, unzip it, and upload the <code>data</code>, <code>images</code> and <code>videos</code> folders to your hosting, overwriting the old ones. Nothing is saved until you do that. Keep this page open until you have downloaded.</div>
+<h2>Announcements (shown on the homepage)</h2><div id="notes"></div><button class="s" id="addNote">+ Add announcement</button>
+<h2>Project sections</h2><p>These are the headings on the Projects page. A section only appears on the website once it has a project with photos.</p><div id="cats"></div><button class="s" id="addCat">+ Add section</button>
+<h2>Projects</h2><div id="projs"></div><button id="addProj">+ New project</button>
+<h2>Contact details</h2><div class="card"><div class="row" id="contact"></div><label>Contact form endpoint (Formspree/Web3Forms URL, optional)</label><input id="endpoint"></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="data/site.js"></script><script src="data/projects.js"></script>
+<script>
+const S=window.DNA_SITE,P=window.DNA_PROJECTS,$=s=>document.querySelector(s),files={};// files: path -> Blob
+const e=t=>String(t==null?'':t).replace(/"/g,'&quot;').replace(/</g,'&lt;');
+S.categories=S.categories||[{id:'kitchens',name:'Kitchens',intro:'Where the family gathers.',cover:'images/site/cat-b.jpg'},{id:'bedrooms',name:'Bedrooms',intro:'Built-in storage, tailored to the room.',cover:'images/site/cat-k.jpg'},{id:'studio',name:'Studio & Others',intro:'Studios, gyms and commercial spaces.',cover:'images/site/cat-s.jpg'}];
+function bind(){$('#endpoint').value=S.formEndpoint||'';$('#endpoint').oninput=ev=>S.formEndpoint=ev.target.value;
+ $('#contact').innerHTML=Object.keys(S.contact).map(k=>`<div><label>${k}</label><input data-k="${k}" value="${e(S.contact[k])}"></div>`).join('');$('#contact').oninput=ev=>S.contact[ev.target.dataset.k]=ev.target.value}
+function notes(){$('#notes').innerHTML=S.notices.map((n,i)=>`<div class="card" data-i="${i}"><div class="row"><div><label>Tag</label><input data-f="tag" value="${e(n.tag)}"></div><div><label>Date (optional)</label><input data-f="date" value="${e(n.date)}"></div></div><label>Title</label><input data-f="title" value="${e(n.title)}"><label>Text</label><textarea data-f="text" rows="2">${e(n.text)}</textarea><label><input type="checkbox" data-f="active" style="width:auto" ${n.active?'checked':''}> Visible on website</label> <button class="s d" data-del>Delete</button></div>`).join('')}
+$('#notes').oninput=$('#notes').onchange=ev=>{const c=ev.target.closest('.card');if(!c||!ev.target.dataset.f)return;S.notices[c.dataset.i][ev.target.dataset.f]=ev.target.type=='checkbox'?ev.target.checked:ev.target.value};
+$('#notes').onclick=ev=>{if(ev.target.dataset.del!==undefined&&confirm('Delete?')){S.notices.splice(ev.target.closest('.card').dataset.i,1);notes()}};
+$('#addNote').onclick=()=>{S.notices.push({active:true,tag:'Notice',title:'',text:'',date:''});notes()};
+function projs(){$('#projs').innerHTML=P.map((p,i)=>`<div class="card" data-i="${i}"><div class="row"><div><label>Title</label><input data-f="title" value="${e(p.title)}"></div><div><label>Section</label><select data-f="category">${S.categories.map(c=>`<option value="${e(c.id)}" ${p.category==c.id?'selected':''}>${e(c.name)}</option>`).join('')}</select></div></div>
+<label>Description</label><input data-f="description" value="${e(p.description)}">
+<div class="row"><div><label>Video: paste a YouTube link (best for big videos) or a file path like videos/kitchen.mp4</label><input data-v="src" value="${e(p.video&&(p.video.src||p.video.youtube))}"></div><div><label>Video position</label><select data-v="position"><option value="start" ${p.video&&p.video.position=='start'?'selected':''}>Start</option><option value="end" ${p.video&&p.video.position=='end'?'selected':''}>End</option></select></div></div>
+<label>Or upload a video file (keep it short, under ~30MB)</label><input type="file" accept="video/*" data-vf><div class="imgs">${p.images.map((m,j)=>`<div class="im"><img src="${e(m.preview||m.src)}"><button class="s" data-mv="-1" data-j="${j}">&larr;</button><button class="s" data-mv="1" data-j="${j}">&rarr;</button><button class="s d" data-rm="${j}">&times;</button></div>`).join('')}</div>
+<label>Add images</label><input type="file" accept="image/*" multiple data-add> <div><button class="s" data-up>Move project up</button> <button class="s d" data-del>Delete project</button></div></div>`).join('')}
+$('#projs').oninput=$('#projs').onchange=async ev=>{const t=ev.target,c=t.closest('.card');if(!c)return;if(t.type=='file'&&ev.type!='change')return;const p=P[c.dataset.i];
+ if(t.dataset.f)p[t.dataset.f]=t.value;
+ if(t.dataset.v){const v=p.video||(p.video={position:'start'});if(t.dataset.v=='src'){const val=t.value.trim();delete v.src;delete v.youtube;const yt=val.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/);if(!val)p.video=null;else if(yt)v.youtube=yt[1];else if(/[\/.]/.test(val))v.src=val;else v.youtube=val}else v.position=t.value}
+ if(t.dataset.vf!==undefined&&t.files[0]){const f=t.files[0];if(f.size>50e6&&!confirm('This video is '+Math.round(f.size/1e6)+'MB. Large files slow the site down and many hosts reject them. Uploading it to YouTube as Unlisted and pasting the link is recommended. Add it anyway?')){projs();return}const n='videos/'+f.name.replace(/[^\w.-]/g,'_');files[n]=f;p.video={src:n,position:(p.video&&p.video.position)||'start'};projs()}
+ if(t.dataset.add!==undefined){for(const f of t.files){const r=await shrink(f);const n=`images/projects/${p.id}-${Date.now()}-${Math.random().toString(36).slice(2,6)}.jpg`;files[n]=r.blob;p.images.push({src:n,w:r.w,h:r.h,preview:r.url})}projs()}};
+$('#projs').onclick=ev=>{const t=ev.target,c=t.closest('.card');if(!c)return;const i=+c.dataset.i,p=P[i];
+ if(t.dataset.rm!==undefined){p.images.splice(+t.dataset.rm,1);projs()}
+ if(t.dataset.mv){const j=+t.dataset.j,k=j+ +t.dataset.mv;if(k>=0&&k<p.images.length){[p.images[j],p.images[k]]=[p.images[k],p.images[j]];projs()}}
+ if(t.dataset.up!==undefined&&i>0){[P[i],P[i-1]]=[P[i-1],P[i]];projs()}
+ if(t.dataset.del!==undefined&&confirm('Delete this project?')){P.splice(i,1);projs()}};
+function cats(){$('#cats').innerHTML=S.categories.map((c,i)=>`<div class="card" data-i="${i}"><div class="row"><div><label>Section name</label><input data-f="name" value="${e(c.name)}"></div><div><label>Short intro line</label><input data-f="intro" value="${e(c.intro)}"></div></div><label>Homepage card image (optional - otherwise the first project photo is used) ${c.cover?'<b>[set]</b>':''}</label><input type="file" accept="image/*" data-cover><button class="s" data-up>Move up</button> <button class="s d" data-del>Delete section</button> <small>${P.filter(p=>p.category===c.id).length} project(s)</small></div>`).join('')}
+$('#cats').oninput=$('#cats').onchange=async ev=>{const t=ev.target,c=t.closest('.card');if(!c)return;if(t.type=='file'&&ev.type!='change')return;const s=S.categories[c.dataset.i];
+ if(t.dataset.f){s[t.dataset.f]=t.value;if(ev.type=='change')projs()}
+ if(t.dataset.cover!==undefined&&t.files[0]){const r=await shrink(t.files[0],1200),n=`images/site/cover-${s.id}-${Date.now()}.jpg`;files[n]=r.blob;s.cover=n;cats()}};
+$('#cats').onclick=ev=>{const t=ev.target,c=t.closest('.card');if(!c)return;const i=+c.dataset.i,s=S.categories[i];
+ if(t.dataset.up!==undefined&&i>0){[S.categories[i],S.categories[i-1]]=[S.categories[i-1],S.categories[i]];cats();projs()}
+ if(t.dataset.del!==undefined){if(P.some(p=>p.category===s.id))return alert('Move or delete the projects in this section first.');if(confirm('Delete this section?')){S.categories.splice(i,1);cats();projs()}}};
+$('#addCat').onclick=()=>{const name=(prompt('Name of the new section (e.g. Wardrobes)')||'').trim();if(!name)return;let id=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'section',b=id,n=2;while(S.categories.some(c=>c.id==id))id=b+'-'+n++;S.categories.push({id,name,intro:'',cover:''});cats();projs()};
+$('#addProj').onclick=()=>{P.push({id:'p'+Date.now(),category:'kitchens',title:'New project',description:'',video:null,images:[]});projs();scrollTo(0,document.body.scrollHeight)};
+function shrink(f,m=1800){return new Promise(res=>{const img=new Image();img.onload=()=>{const s=Math.min(1,m/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);c.toBlob(b=>res({blob:b,w:c.width,h:c.height,url:URL.createObjectURL(b)}),'image/jpeg',.82)};img.src=URL.createObjectURL(f)})}
+$('#dl').onclick=async()=>{if(typeof JSZip=='undefined')return alert('Needs internet access to build the zip.');const z=new JSZip();
+ const clean=P.map(p=>({...p,images:p.images.map(({preview,...m})=>m)}));
+ z.file('data/site.js','// Edited by admin.html, or by hand.\nwindow.DNA_SITE = '+JSON.stringify(S,null,1)+';\n');
+ z.file('data/projects.js','// Edited by admin.html, or by hand.\nwindow.DNA_PROJECTS = '+JSON.stringify(clean,null,1)+';\n');
+ const used=new Set([...P.flatMap(p=>p.images.map(m=>m.src)),...P.map(p=>p.video&&p.video.src),...S.categories.map(c=>c.cover)]);let k=0;for(const[n,b]of Object.entries(files))if(used.has(n)){z.file(n,b);k++}
+ z.file('READ-ME.txt','This package contains your updated data/ files plus only the NEW images/videos you added ('+k+' files).\nCopy the folders into your website, merging with the existing folders and overwriting data/site.js and data/projects.js. Existing images stay as they are.\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(await z.generateAsync({type:'blob'}));a.download='dna-bespoke-update.zip';a.click()};
+bind();notes();cats();projs();
+</script></body></html>
